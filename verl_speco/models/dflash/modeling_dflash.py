@@ -11,7 +11,6 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-import importlib
 import json
 import os
 from typing import Optional
@@ -27,49 +26,14 @@ from ..eagle.base import resolve_embedding_key
 from .configuration_dflash import DFlashConfig, resolve_rope_theta
 from .flex_attention import compile_friendly_flex_attention
 
-_NPU_RMS_NORM_CHECKED = False
-_NPU_RMS_NORM_FN = None
-
-
-def _get_npu_rms_norm():
-    global _NPU_RMS_NORM_CHECKED, _NPU_RMS_NORM_FN
-    if not _NPU_RMS_NORM_CHECKED:
-        try:
-            torch_npu = importlib.import_module("torch_npu")
-            _NPU_RMS_NORM_FN = getattr(torch_npu, "npu_rms_norm", None)
-        except Exception:  # noqa: BLE001
-            _NPU_RMS_NORM_FN = None
-        _NPU_RMS_NORM_CHECKED = True
-    return _NPU_RMS_NORM_FN
-
 
 class DFlashRMSNorm(nn.Module):
     def __init__(self, hidden_size: int, eps: float = 1e-6):
         super().__init__()
         self.weight = nn.Parameter(torch.ones(hidden_size))
         self.variance_epsilon = eps
-        self.use_fused_rmsnorm = False
 
     def forward(self, hidden_states: torch.Tensor) -> torch.Tensor:
-        if self.use_fused_rmsnorm:
-            weight = (
-                self.weight
-                if self.weight.dtype == hidden_states.dtype
-                else self.weight.to(hidden_states.dtype)
-            )
-            if hidden_states.device.type == "npu":
-                npu_rms_norm = _get_npu_rms_norm()
-                if npu_rms_norm is not None:
-                    return npu_rms_norm(
-                        hidden_states, weight, epsilon=self.variance_epsilon
-                    )[0]
-            if hasattr(F, "rms_norm"):
-                return F.rms_norm(
-                    hidden_states,
-                    (hidden_states.shape[-1],),
-                    weight,
-                    self.variance_epsilon,
-                )
         input_dtype = hidden_states.dtype
         hidden_states = hidden_states.to(torch.float32)
         variance = hidden_states.pow(2).mean(-1, keepdim=True)
@@ -388,11 +352,6 @@ class DFlashDraftModel(PreTrainedModel):
             [DFlashDecoderLayer(config) for _ in range(self.num_layers)]
         )
         self.norm = DFlashRMSNorm(config.hidden_size, eps=config.rms_norm_eps)
-
-    def configure_backbone_optimizations(self, *, fused_rmsnorm: bool = False) -> None:
-        for module in self.modules():
-            if hasattr(module, "use_fused_rmsnorm"):
-                module.use_fused_rmsnorm = bool(fused_rmsnorm)
 
     def extract_context_feature(
         self, all_hidden_states: list[torch.Tensor]

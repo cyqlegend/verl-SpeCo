@@ -657,7 +657,6 @@ class DSV4DSparkTrainerBackend(DSparkTrainerBackend):
                 )
                 self.target_lm_head = TargetHead(lm_head_weight)
 
-        self._apply_backbone_optimizations(draft_model, training_cfg)
         return DSparkTrainingModel(
             draft_model=draft_model,
             block_size=int(

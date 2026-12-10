@@ -493,8 +493,6 @@ actor_rollout_ref:
         dflash_lk_hybrid_eta: 3.0
         dflash_per_position_loss_weight: fixed_exp_decay
         dflash_dpace_alpha: 0.5
-        # Use torch_npu.npu_rms_norm (NPU) / F.rms_norm (CUDA/CPU).
-        dflash_fused_rmsnorm: false
         dspark_block_size: 7
         dspark_num_anchors: 32
         # Sample full response blocks with up to 2048 available prefix tokens.

@@ -1687,7 +1687,6 @@ class DFlashTrainerBackend:
             target_model_path, target_hf_config
         )
         training_cfg = self.config.rollout.drafter.training
-        self._apply_backbone_optimizations(draft_model, training_cfg)
         verifier_norm = None
         tq_expected = training_cfg.get("transfer_queue", {}).get("expected_feature", {})
         if (
@@ -1740,13 +1739,6 @@ class DFlashTrainerBackend:
             lk_hybrid_eta=float(training_cfg.get("dflash_lk_hybrid_eta", 3.0)),
             lk_chunk_size=int(training_cfg.get("lk_chunk_size", 1024)),
         ), drafter_config
-
-    def _apply_backbone_optimizations(self, draft_model, training_cfg) -> None:
-        fused_rmsnorm = bool(training_cfg.get("dflash_fused_rmsnorm", False))
-        if hasattr(draft_model, "configure_backbone_optimizations"):
-            draft_model.configure_backbone_optimizations(
-                fused_rmsnorm=fused_rmsnorm,
-            )
 
     def _build_target_lm_head(self, target_model_path: str, target_hf_config=None):
         target_device = (
