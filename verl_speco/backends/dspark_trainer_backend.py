@@ -2124,6 +2124,7 @@ class DSparkTrainerBackend(DFlashTrainerBackend):
             target_model_path, target_hf_config
         )
         training_cfg = self.config.rollout.drafter.training
+        self._apply_backbone_optimizations(draft_model, training_cfg)
         l1_loss_alpha = float(
             training_cfg.get(
                 "dspark_l1_loss_alpha",
