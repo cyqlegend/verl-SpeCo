@@ -81,6 +81,26 @@ def test_build_optimizer_defaults_to_adamw() -> None:
 
     assert isinstance(optimizer, torch.optim.AdamW)
     assert len(optimizer.param_groups) == 1
+    assert optimizer.param_groups[0]["fused"] is None
+
+
+@pytest.mark.parametrize("fused", [True, False])
+def test_adamw_restores_state_with_the_configured_execution_mode(fused) -> None:
+    model = _DraftModel()
+    config = OmegaConf.create({"lr": 1e-4, "adamw_fused": not fused})
+    optimizer = build_drafter_optimizer(model, config)
+    model(torch.randn(4, 8)).sum().backward()
+    optimizer.step()
+    state = copy.deepcopy(optimizer.state_dict())
+
+    config.adamw_fused = fused
+    restored = build_drafter_optimizer(model, config)
+    restored.load_state_dict(state)
+    assert state["param_groups"][0]["fused"] is not fused
+    assert restored.param_groups[0]["fused"] is fused
+    assert len(restored.state) == len(optimizer.state)
+    restored.step()
+    assert restored.state[model.fc1.weight]["step"].item() == 2
 
 
 def test_build_optimizer_muon_splits_lrs() -> None:

@@ -376,6 +376,9 @@ actor_rollout_ref:
         # fsdp2 or ddp: FSDP1 shards parameters to 1D and is rejected.
         optimizer: adamw
         weight_decay: 1e-2
+        # Explicitly select PyTorch's fused AdamW when the accelerator supports it.
+        # null keeps PyTorch's default behavior. Applies only to optimizer=adamw.
+        adamw_fused: null
         # AdamW (running-momentum) betas for the non-Muon parameter group.
         adamw_betas: [0.9, 0.95]
         # Muon-only options (ignored when optimizer=adamw).
@@ -490,6 +493,8 @@ actor_rollout_ref:
         dflash_lk_hybrid_eta: 3.0
         dflash_per_position_loss_weight: fixed_exp_decay
         dflash_dpace_alpha: 0.5
+        # Use torch_npu.npu_rms_norm (NPU) / F.rms_norm (CUDA/CPU).
+        dflash_fused_rmsnorm: false
         dspark_block_size: 7
         dspark_num_anchors: 32
         # Sample full response blocks with up to 2048 available prefix tokens.

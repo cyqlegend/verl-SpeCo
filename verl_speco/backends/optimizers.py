@@ -348,6 +348,18 @@ def _config_betas(config, default: tuple[float, float] = (0.9, 0.95)):
     return betas
 
 
+def _restore_adamw_execution_mode(optimizer, state_dict):
+    # Use the current runtime choice when loading a checkpoint produced with a
+    # different AdamW implementation. PyTorch then places the step counters
+    # according to the restored group's capturable/fused settings.
+    fused = optimizer.defaults["fused"]
+    groups = [
+        {**group, "fused": fused, "foreach": None}
+        for group in state_dict["param_groups"]
+    ]
+    return {**state_dict, "param_groups": groups}
+
+
 def build_drafter_optimizer(drafter_model: Module, drafter_train_config) -> Optimizer:
     """Build the drafter optimizer based on ``drafter_train_config.optimizer``."""
     optimizer_name = (
@@ -361,12 +373,19 @@ def build_drafter_optimizer(drafter_model: Module, drafter_train_config) -> Opti
         trainable_params = [
             param for param in drafter_model.parameters() if param.requires_grad
         ]
-        return torch.optim.AdamW(
+        fused = drafter_train_config.get("adamw_fused")
+        if fused is not None and not isinstance(fused, bool):
+            raise ValueError("adamw_fused must be a boolean or null")
+        optimizer = torch.optim.AdamW(
             trainable_params,
             lr=lr,
             betas=betas,
             weight_decay=weight_decay,
+            fused=fused,
         )
+        if fused is not None:
+            optimizer.register_load_state_dict_pre_hook(_restore_adamw_execution_mode)
+        return optimizer
 
     if optimizer_name == "muon":
         if not _muon_kernel_available():  # pragma: no cover - torch version
